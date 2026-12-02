@@ -5,3 +5,4 @@ azure-cognitiveservices-speech==1.53.*
 azure-ai-textanalytics==5.4.*
 dateparser==1.*
 azure-monitor-opentelemetry==1.*
+azure-cosmos==4.*

@@ -1,6 +1,11 @@
-# CI: run the tests, then build the container image and publish it to GitHub Container Registry.
-# (Azure for Students blocks ACR Tasks, so the image is built here and Azure only pulls it.)
-name: test-and-build-image
+# CI/CD (Track 2): on every push to main
+#   test         -> run the test suite (Azure is stubbed, no keys needed)
+#   build-image  -> only if tests pass: build the image, publish to GitHub Container Registry
+#   deploy       -> only if the build succeeds: sign in to Azure with OpenID Connect (no stored
+#                   password) and roll the Container App to the new image, then smoke-test /health
+# (Azure for Students blocks ACR Tasks and App Service, so the image is built here and runs on
+#  Azure Container Apps.)
+name: test-build-deploy
 
 on:
   push:
@@ -46,3 +51,38 @@ jobs:
           tags: |
             ghcr.io/dotton8/meeting-minutes-bot:latest
             ghcr.io/dotton8/meeting-minutes-bot:${{ github.sha }}
+
+  deploy:
+    needs: build-image
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # lets the job request an OIDC token from GitHub
+      contents: read
+    env:
+      APP: mmb-ottodh23
+      RG: cs345-speech-rg
+      IMAGE: ghcr.io/dotton8/meeting-minutes-bot:${{ github.sha }}
+    steps:
+      - name: Azure login (OpenID Connect)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Roll the Container App to this commit's image
+        run: |
+          az extension add --name containerapp --upgrade --yes --only-show-errors
+          az containerapp update --name "$APP" --resource-group "$RG" --image "$IMAGE" \
+            --query "properties.latestRevisionName" --output tsv
+      - name: Smoke test - /health must report this commit
+        run: |
+          FQDN=$(az containerapp show --name "$APP" --resource-group "$RG" \
+            --query properties.configuration.ingress.fqdn --output tsv)
+          for i in $(seq 1 30); do
+            body=$(curl -s --max-time 30 "https://$FQDN/health" || true)
+            echo "attempt $i: $body"
+            echo "$body" | grep -q "${{ github.sha }}" && exit 0
+            sleep 10
+          done
+          echo "/health never reported ${{ github.sha }}"; exit 1
+

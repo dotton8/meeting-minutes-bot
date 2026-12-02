@@ -30,6 +30,19 @@ def build_summary(analysis: dict, minutes: dict) -> str:
     for item in minutes["action_items"][:3]:
         due = f", due {item['due_text']}" if item.get("due_text") else ""
         parts.append(f"{item['owner']}: {item['task']}{due}.")
+
+    # Track 1: items carried over from earlier meetings
+    carried = minutes.get("carried_over") or []
+    done = [c for c in carried if c["status"] == "done"]
+    overdue = [c for c in carried if c["status"] == "overdue"]
+    if done:
+        parts.append(f"From earlier meetings, {len(done)} item{'' if len(done) == 1 else 's'} "
+                     f"{'was' if len(done) == 1 else 'were'} completed: "
+                     + "; ".join(f"{c['owner']}, {c['task']}" for c in done[:3]) + ".")
+    if overdue:
+        parts.append(f"{len(overdue)} item{'' if len(overdue) == 1 else 's'} "
+                     f"{'is' if len(overdue) == 1 else 'are'} overdue: "
+                     + "; ".join(f"{c['owner']}, {c['task']}" for c in overdue[:3]) + ".")
     return " ".join(parts)
 
 

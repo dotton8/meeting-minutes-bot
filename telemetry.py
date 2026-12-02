@@ -44,6 +44,9 @@ stage_language_hist = meter.create_histogram("stage_language_ms")
 stage_tts_hist = meter.create_histogram("stage_tts_ms")
 # Domain metric for this product (see the product brief)
 action_items_gauge = meter.create_gauge("action_items_per_meeting")
+# Track 1 metrics: items carried across meetings
+items_overdue_gauge = meter.create_gauge("track_items_overdue")
+items_closed_counter = meter.create_counter("track_items_closed")
 
 SENTIMENT_SCORE = {"positive": 1.0, "neutral": 0.0, "negative": -1.0, "mixed": 0.0}
 
@@ -61,6 +64,12 @@ def emit_pipeline_metrics(stt, analysis, minutes, tts_chars, timings, audio_form
     stage_language_hist.record(timings["language_ms"], attrs)
     stage_tts_hist.record(timings["tts_ms"], attrs)
     action_items_gauge.set(minutes["counts"]["action_items"], attrs)
+
+
+def emit_tracking_metrics(track, audio_format):
+    attrs = {"audio_format": audio_format}
+    items_overdue_gauge.set(track["items_overdue"], attrs)
+    items_closed_counter.add(track["items_closed"], attrs)
 
 
 def emit_pipeline_event(span, stt=None, analysis=None, minutes=None, audio_format=None,

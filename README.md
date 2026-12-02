@@ -72,7 +72,12 @@ python -m pytest -q
 
 The tests stub out Azure, so they run without keys. ffmpeg conversion and the minutes rules are tested for real.
 
-## Part I extensions
+## Part I extensions (built)
+
+- **Track 1** (`pipeline/tracker.py`): every action item is saved to Azure Cosmos DB (free tier, database `minutes`, containers `meetings` and `action_items`, partition key `/team`). Each new meeting closes open items someone reports done (same owner + a shared content word), flags open items past their due date as overdue, and returns them as `minutes.carried_over`; the spoken summary names them. `GET /action-items?status=open` lists stored items. Traced as the `stage.track_action_items` span with metrics `track_items_overdue` and `track_items_closed`. Setup: `bash scripts/setup_cosmos.sh` (key stored as a Container Apps secret).
+- **Track 2** (`.github/workflows/build-image.yml`): test → build image → deploy on every push to `main`. The deploy job signs in with OpenID Connect (`scripts/setup_oidc.sh` creates the Entra app, a Contributor role scoped to `cs345-speech-rg`, and a federated credential trusting only `main` of this repo), rolls the Container App to the new image, and fails unless `/health` reports the new commit.
+
+## Part I extensions (original plan)
 
 - **Track 1: Action items that carry across meetings.** Action items are stored in Azure Cosmos DB and stay open until resolved. Later meetings close them when someone reports them done, and the app flags overdue items.
 - **Track 2: CI/CD.** A GitHub Actions workflow runs the tests and deploys to App Service on every push to `main`, using OpenID Connect (no stored credentials).

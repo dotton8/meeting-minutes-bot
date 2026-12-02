@@ -13,6 +13,9 @@
   .tag { display: inline-block; background: #ddf4ff; border-radius: 999px; padding: .15rem .6rem; margin: .15rem; font-size: .9rem; }
   table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #eaeef2; }
   #status { color: #59636e; } .error { color: #cf222e; }
+  .badge { border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; font-weight: 600; }
+  .b-done { background: #dafbe1; color: #1a7f37; } .b-overdue { background: #ffebe9; color: #cf222e; }
+  .b-open { background: #fff8c5; color: #9a6700; } .hint { color: #59636e; font-size: .9rem; }
 </style>
 </head>
 <body>
@@ -32,6 +35,9 @@
   <div class="card"><h3>Decisions</h3><ul id="decisions"></ul></div>
   <div class="card"><h3>Action items</h3>
     <table><thead><tr><th>Task</th><th>Owner</th><th>Due</th></tr></thead><tbody id="actions"></tbody></table></div>
+  <div class="card" id="carriedCard"><h3>Carried over from earlier meetings</h3>
+    <p class="hint">Open action items from previous meetings: closed when someone reports them done, flagged when past due.</p>
+    <table><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>From meeting</th><th>Status</th></tr></thead><tbody id="carried"></tbody></table></div>
   <div class="card"><h3>Transcript</h3><p id="transcript"></p></div>
   <div class="card"><h3>Key phrases</h3><div id="phrases"></div></div>
   <div class="card"><h3>Entities</h3>
@@ -85,6 +91,12 @@ function render(d) {
   $("actions").innerHTML = d.minutes.action_items.map(a =>
     `<tr><td>${esc(a.task)}</td><td>${esc(a.owner)}</td><td>${esc(a.due_date || a.due_text || "—")}</td></tr>`).join("")
     || "<tr><td colspan=3>None found</td></tr>";
+  const carried = d.minutes.carried_over || [];
+  $("carriedCard").hidden = d.tracking && d.tracking.enabled === false;
+  $("carried").innerHTML = carried.map(c =>
+    `<tr><td>${esc(c.task)}</td><td>${esc(c.owner)}</td><td>${esc(c.due_date || "—")}</td><td>${esc(c.from_meeting_date)}</td>` +
+    `<td><span class="badge b-${esc(c.status)}">${esc(c.status)}</span></td></tr>`).join("")
+    || "<tr><td colspan=5>Nothing carried over yet. This is the first meeting stored.</td></tr>";
   $("transcript").textContent = d.transcription.transcript;
   $("phrases").innerHTML = d.analysis.key_phrases.map(p => `<span class="tag">${esc(p)}</span>`).join("");
   $("entities").innerHTML = d.analysis.entities.map(e =>

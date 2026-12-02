@@ -76,3 +76,24 @@ def test_telemetry_summary_after_process(client, tone_webm):
     assert r.status_code == 200
     assert r.json["total_calls"] >= 1
     assert r.json["avg_action_items_per_meeting"] == 1
+
+
+def test_process_with_tracking_returns_carried_over(client, tone_webm, monkeypatch):
+    from pipeline.tracker import MemoryStore
+    store = MemoryStore()
+    monkeypatch.setattr(app_module, "get_store", lambda: store)
+    first = client.post("/process", data={"audio": (io.BytesIO(tone_webm), "rec.webm"),
+                                          "meeting_date": "2026-11-16"})
+    assert first.json["minutes"]["carried_over"] == []
+    second = client.post("/process", data={"audio": (io.BytesIO(tone_webm), "rec.webm"),
+                                           "meeting_date": "2026-11-30"})
+    carried = second.json["minutes"]["carried_over"]
+    assert carried[0]["owner"] == "Jake" and carried[0]["status"] == "overdue"
+    assert second.json["tracking"]["items_overdue"] == 1
+    assert "overdue" in second.json["summary"]["text"]
+    listing = client.get("/action-items?status=open").json
+    assert listing["count"] == 2
+
+
+def test_action_items_without_cosmos_is_503(client):
+    assert client.get("/action-items").status_code == 503

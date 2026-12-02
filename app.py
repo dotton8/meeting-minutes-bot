@@ -4,6 +4,7 @@ Endpoints
   POST /process            audio file  -> full pipeline incl. spoken summary   (Parts B-D)
   POST /transcribe         audio file  -> transcript JSON                      (Part B)
   POST /analyze            {"text"}    -> key phrases, entities, sentiment, minutes (Part C)
+  GET  /action-items       ?status=    -> stored action items across meetings  (Track 1)
   GET  /telemetry-summary              -> session averages per stage           (Part G8)
   GET  /health                         -> liveness check
 """
@@ -31,6 +32,7 @@ from pipeline.audio import UnsupportedAudioError, check_extension, to_wav_16k_mo
 from pipeline.language import analyze_text  # noqa: E402
 from pipeline.minutes import extract_minutes  # noqa: E402
 from pipeline.speech import transcribe_wav  # noqa: E402
+from pipeline.tracker import get_store, reconcile  # noqa: E402
 from pipeline.tts import DEFAULT_VOICE, build_summary, synthesize  # noqa: E402
 
 app = Flask(__name__, static_folder="static")
@@ -80,6 +82,20 @@ def index():
 @app.get("/health")
 def health():
     return jsonify({"status": "ok", "commit": os.environ.get("GIT_SHA", "local")})
+
+
+@app.get("/action-items")
+def action_items():
+    store = get_store()
+    if store is None:
+        return error(503, "Action-item tracking is not configured (COSMOS_ENDPOINT/COSMOS_KEY).")
+    status = request.args.get("status")
+    items = store.open_items("default") if status == "open" else store.all_items("default")
+    today = datetime.now().date().isoformat()
+    for item in items:
+        item["overdue"] = item["status"] == "open" and bool(item.get("due_date")) and item["due_date"] < today
+    items.sort(key=lambda i: (i["status"] != "open", i.get("due_date") or ""))
+    return jsonify({"count": len(items), "items": items})
 
 
 @app.get("/telemetry-summary")
@@ -156,6 +172,26 @@ def process():
             span.set_attribute("action_items", minutes["counts"]["action_items"])
             span.set_attribute("duration_ms", language_ms)
 
+        # Stage 2b - Track 1: carry action items across meetings (Cosmos DB)
+        meeting_id = uuid.uuid4().hex
+        carried, track = [], None
+        store = get_store()
+        if store is not None:
+            with tracer.start_as_current_span("stage.track_action_items") as span:
+                t0 = time.perf_counter()
+                try:
+                    carried, track = reconcile(
+                        store, meeting_id, _meeting_date(request.form.get("meeting_date")),
+                        minutes, transcription["transcript"])
+                    for k, v in track.items():
+                        span.set_attribute(f"track.{k}", v)
+                    telemetry.emit_tracking_metrics(track, audio_format)
+                except Exception as e:  # noqa: BLE001 - minutes still return without history
+                    span.record_exception(e)
+                    track = {"error": str(e)}
+                span.set_attribute("duration_ms", (time.perf_counter() - t0) * 1000)
+        minutes["carried_over"] = carried
+
         # Stage 3 - Text-to-Speech
         with tracer.start_as_current_span("stage.text_to_speech") as span:
             t0 = time.perf_counter()
@@ -178,7 +214,8 @@ def process():
 
         total_ms = (time.perf_counter() - t_total) * 1000
         return jsonify({
-            "meeting_id": uuid.uuid4().hex,
+            "meeting_id": meeting_id,
+            "tracking": track if track is not None else {"enabled": False},
             "transcription": transcription,
             "analysis": {k: analysis[k] for k in ("key_phrases", "entities", "sentiment")},
             "minutes": minutes,
