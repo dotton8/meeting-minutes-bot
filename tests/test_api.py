@@ -97,3 +97,17 @@ def test_process_with_tracking_returns_carried_over(client, tone_webm, monkeypat
 
 def test_action_items_without_cosmos_is_503(client):
     assert client.get("/action-items").status_code == 503
+
+
+def test_meeting_ics_download(client, tone_webm, monkeypatch):
+    from pipeline.tracker import MemoryStore
+    store = MemoryStore()
+    monkeypatch.setattr(app_module, "get_store", lambda: store)
+    r = client.post("/process", data={"audio": (io.BytesIO(tone_webm), "rec.webm"),
+                                      "meeting_date": "2026-11-16"})
+    ics = client.get(f"/meetings/{r.json['meeting_id']}/ics")
+    assert ics.status_code == 200 and ics.mimetype == "text/calendar"
+    body = ics.get_data(as_text=True)
+    assert "BEGIN:VCALENDAR" in body and "DTSTART;VALUE=DATE:20261120" in body
+    assert "SUMMARY:Update the deck (Jake)" in body and "\r\n" in body
+    assert client.get("/meetings/nope/ics").status_code == 404

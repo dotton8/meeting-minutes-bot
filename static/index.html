@@ -34,7 +34,8 @@
   <div class="card"><h3>Spoken summary</h3><p id="summaryText"></p><audio id="player" controls></audio></div>
   <div class="card"><h3>Decisions</h3><ul id="decisions"></ul></div>
   <div class="card"><h3>Action items</h3>
-    <table><thead><tr><th>Task</th><th>Owner</th><th>Due</th></tr></thead><tbody id="actions"></tbody></table></div>
+    <table><thead><tr><th>Task</th><th>Owner</th><th>Due</th></tr></thead><tbody id="actions"></tbody></table>
+    <p><a id="icsLink" class="secondary" hidden download>📅 Download .ics (add due dates to your calendar)</a></p></div>
   <div class="card" id="carriedCard"><h3>Carried over from earlier meetings</h3>
     <p class="hint">Open action items from previous meetings: closed when someone reports them done, flagged when past due.</p>
     <table><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>From meeting</th><th>Status</th></tr></thead><tbody id="carried"></tbody></table></div>
@@ -91,6 +92,10 @@ function render(d) {
   $("actions").innerHTML = d.minutes.action_items.map(a =>
     `<tr><td>${esc(a.task)}</td><td>${esc(a.owner)}</td><td>${esc(a.due_date || a.due_text || "—")}</td></tr>`).join("")
     || "<tr><td colspan=3>None found</td></tr>";
+  const hasDue = d.minutes.action_items.some(a => a.due_date);
+  const icsOn = hasDue && !(d.tracking && d.tracking.enabled === false);
+  $("icsLink").hidden = !icsOn;
+  if (icsOn) $("icsLink").href = `/meetings/${d.meeting_id}/ics`;
   const carried = d.minutes.carried_over || [];
   $("carriedCard").hidden = d.tracking && d.tracking.enabled === false;
   $("carried").innerHTML = carried.map(c =>

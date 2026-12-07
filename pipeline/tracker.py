@@ -38,6 +38,10 @@ class MemoryStore:
     def all_items(self, team):
         return [dict(i) for i in self.items.values() if i["team"] == team]
 
+    def meeting_items(self, team, meeting_id):
+        return [dict(i) for i in self.items.values()
+                if i["team"] == team and i["meeting_id"] == meeting_id]
+
     def save_item(self, item):
         self.items[item["id"]] = dict(item)
 
@@ -70,6 +74,10 @@ class CosmosStore:
 
     def all_items(self, team):
         return self._query("SELECT * FROM c WHERE c.team = @team", team)
+
+    def meeting_items(self, team, meeting_id):
+        return self._query("SELECT * FROM c WHERE c.team = @team AND c.meeting_id = @mid",
+                           team, mid=meeting_id)
 
     def save_item(self, item):
         self.items.upsert_item(item)

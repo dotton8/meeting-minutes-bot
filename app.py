@@ -5,6 +5,7 @@ Endpoints
   POST /transcribe         audio file  -> transcript JSON                      (Part B)
   POST /analyze            {"text"}    -> key phrases, entities, sentiment, minutes (Part C)
   GET  /action-items       ?status=    -> stored action items across meetings  (Track 1)
+  GET  /meetings/<id>/ics              -> calendar file of a meeting's action items (Part E)
   GET  /telemetry-summary              -> session averages per stage           (Part G8)
   GET  /health                         -> liveness check
 """
@@ -24,12 +25,13 @@ import time  # noqa: E402
 import uuid  # noqa: E402
 from datetime import datetime  # noqa: E402
 
-from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+from flask import Flask, Response, jsonify, request, send_from_directory  # noqa: E402
 from werkzeug.exceptions import RequestEntityTooLarge  # noqa: E402
 
 import telemetry  # noqa: E402
 from pipeline.audio import UnsupportedAudioError, check_extension, to_wav_16k_mono  # noqa: E402
 from pipeline.language import analyze_text  # noqa: E402
+from pipeline.export import action_items_to_ics  # noqa: E402
 from pipeline.minutes import extract_minutes  # noqa: E402
 from pipeline.speech import transcribe_wav  # noqa: E402
 from pipeline.tracker import get_store, reconcile  # noqa: E402
@@ -96,6 +98,19 @@ def action_items():
         item["overdue"] = item["status"] == "open" and bool(item.get("due_date")) and item["due_date"] < today
     items.sort(key=lambda i: (i["status"] != "open", i.get("due_date") or ""))
     return jsonify({"count": len(items), "items": items})
+
+
+@app.get("/meetings/<meeting_id>/ics")
+def meeting_ics(meeting_id):
+    store = get_store()
+    if store is None:
+        return error(503, "Calendar export needs action-item storage (COSMOS_ENDPOINT/COSMOS_KEY).")
+    items = store.meeting_items("default", meeting_id)
+    if not items:
+        return error(404, f"No action items stored for meeting {meeting_id}.")
+    ics = action_items_to_ics(meeting_id, items[0].get("meeting_date", ""), items)
+    return Response(ics, mimetype="text/calendar", headers={
+        "Content-Disposition": f'attachment; filename="meeting-{meeting_id[:8]}.ics"'})
 
 
 @app.get("/telemetry-summary")

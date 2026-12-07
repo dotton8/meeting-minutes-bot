@@ -45,6 +45,8 @@ curl -H "Content-Type: application/json" -d '{"text":"Jake, can you update the d
 curl -F "audio=@meeting1.wav" -F "meeting_date=2026-11-16" http://localhost:5000/process
 ```
 
+`GET /meetings/{id}/ics` downloads a meeting's action items as a calendar file (one all-day event per due date).
+
 `GET /telemetry-summary` returns session averages (confidence, per-stage latency, action items per meeting).
 
 Errors return JSON `{"error": ..., "status": ...}`: 400 missing input, 413 file over 25 MB, 415 unsupported or undecodable audio, 422 no speech recognized, 502 Azure service failure.
